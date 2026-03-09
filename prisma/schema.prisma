@@ -1,0 +1,361 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== AUTH & MULTI-TENANT ====================
+
+model Company {
+  id                String   @id @default(cuid())
+  tradeName         String   // nome fantasia
+  legalName         String?  // razão social
+  cnpj              String?
+  phone             String?
+  whatsapp          String?
+  email             String?
+  address           String?
+  number            String?
+  neighborhood      String?
+  city              String?
+  state             String?
+  zipCode           String?
+  logo              String?
+  operationType     String?  // clinica, petshop, hibrido
+  businessHours     String?  // JSON string
+  vaccineAlertDays  Int      @default(7)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  users             User[]
+  tutors            Tutor[]
+  pets              Pet[]
+  vaccineTypes      VaccineType[]
+  vaccineRecords    VaccineRecord[]
+  services          Service[]
+  appointments      Appointment[]
+  groomingRecords   GroomingRecord[]
+  petHistory        PetHistory[]
+  payments          Payment[]
+  notifications     Notification[]
+  auditLogs         AuditLog[]
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  password      String
+  role          String    @default("reception") // admin, manager, reception, veterinarian, groomer
+  phone         String?
+  active        Boolean   @default(true)
+  companyId     String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  company       Company   @relation(fields: [companyId], references: [id])
+  appointments  Appointment[]
+  vaccineRecords VaccineRecord[]
+  groomingRecords GroomingRecord[]
+  auditLogs     AuditLog[]
+
+  @@index([companyId])
+}
+
+// ==================== TUTORS & PETS ====================
+
+model Tutor {
+  id                String   @id @default(cuid())
+  name              String
+  cpf               String?
+  phone             String?
+  whatsapp          String?
+  email             String?
+  zipCode           String?
+  address           String?
+  number            String?
+  neighborhood      String?
+  city              String?
+  state             String?
+  notes             String?
+  acceptsCommunication Boolean @default(true)
+  active            Boolean  @default(true)
+  companyId         String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  company           Company  @relation(fields: [companyId], references: [id])
+  petTutors         PetTutor[]
+  appointments      Appointment[]
+  payments          Payment[]
+
+  @@index([companyId])
+  @@index([name])
+}
+
+model Pet {
+  id                  String   @id @default(cuid())
+  name                String
+  species             String   // dog, cat, bird, other
+  breed               String?
+  sex                 String?  // male, female
+  neutered            Boolean  @default(false)
+  size                String?  // small, medium, large, giant
+  weight              Float?
+  color               String?
+  birthDate           DateTime?
+  microchip           String?
+  allergies           String?
+  restrictions        String?
+  behaviorNotes       String?
+  clinicalNotes       String?
+  photo               String?
+  active              Boolean  @default(true)
+  status              String   @default("active") // active, inactive, deceased
+  companyId           String
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  company             Company  @relation(fields: [companyId], references: [id])
+  petTutors           PetTutor[]
+  vaccineRecords      VaccineRecord[]
+  appointments        Appointment[]
+  groomingRecords     GroomingRecord[]
+  petHistory          PetHistory[]
+  payments            Payment[]
+
+  @@index([companyId])
+  @@index([name])
+}
+
+model PetTutor {
+  id        String   @id @default(cuid())
+  petId     String
+  tutorId   String
+  isPrimary Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  pet       Pet      @relation(fields: [petId], references: [id], onDelete: Cascade)
+  tutor     Tutor    @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+
+  @@unique([petId, tutorId])
+  @@index([petId])
+  @@index([tutorId])
+}
+
+// ==================== VACCINATION ====================
+
+model VaccineType {
+  id            String   @id @default(cuid())
+  name          String
+  species       String?  // dog, cat, etc.
+  intervalDays  Int?     // default interval between doses
+  description   String?
+  active        Boolean  @default(true)
+  companyId     String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  company       Company  @relation(fields: [companyId], references: [id])
+  records       VaccineRecord[]
+
+  @@index([companyId])
+}
+
+model VaccineRecord {
+  id              String    @id @default(cuid())
+  petId           String
+  vaccineTypeId   String
+  dose            String?   // 1a, 2a, 3a, reforço
+  applicationDate DateTime
+  nextDoseDate    DateTime?
+  batch           String?
+  manufacturer    String?
+  veterinarianId  String?
+  notes           String?
+  attachment      String?
+  status          String    @default("upToDate") // upToDate, dueSoon, overdue
+  companyId       String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  pet             Pet       @relation(fields: [petId], references: [id], onDelete: Cascade)
+  vaccineType     VaccineType @relation(fields: [vaccineTypeId], references: [id])
+  veterinarian    User?     @relation(fields: [veterinarianId], references: [id])
+  company         Company   @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
+  @@index([petId])
+  @@index([nextDoseDate])
+  @@index([status])
+}
+
+// ==================== SERVICES & AGENDA ====================
+
+model Service {
+  id          String   @id @default(cuid())
+  name        String
+  category    String?  // consultation, vaccine, grooming, return, other
+  duration    Int      @default(30) // minutes
+  price       Float    @default(0)
+  active      Boolean  @default(true)
+  companyId   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company     Company  @relation(fields: [companyId], references: [id])
+  appointments Appointment[]
+  payments    Payment[]
+
+  @@index([companyId])
+}
+
+model Appointment {
+  id              String   @id @default(cuid())
+  petId           String
+  tutorId         String
+  serviceId       String?
+  professionalId  String?
+  date            DateTime
+  startTime       String   // HH:mm
+  endTime         String?  // HH:mm
+  duration        Int      @default(30)
+  type            String   @default("consultation") // consultation, return, vaccine, bath, grooming, combo, fitIn, other
+  notes           String?
+  estimatedPrice  Float?
+  status          String   @default("scheduled") // scheduled, confirmed, inProgress, completed, cancelled, noShow
+  companyId       String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  pet             Pet      @relation(fields: [petId], references: [id])
+  tutor           Tutor    @relation(fields: [tutorId], references: [id])
+  service         Service? @relation(fields: [serviceId], references: [id])
+  professional    User?    @relation(fields: [professionalId], references: [id])
+  company         Company  @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
+  @@index([date])
+  @@index([professionalId, date])
+  @@index([status])
+}
+
+// ==================== GROOMING ====================
+
+model GroomingRecord {
+  id              String   @id @default(cuid())
+  petId           String
+  serviceType     String   // bath, fullGrooming, hygienicGrooming, hydration, nailTrim, earCleaning, brushing, combo
+  professionalId  String?
+  checkInTime     DateTime?
+  startTime       DateTime?
+  endTime         DateTime?
+  tutorNotes      String?
+  teamNotes       String?
+  checklist       String?  // JSON string
+  photoBefore     String?
+  photoAfter      String?
+  recurrenceDays  Int?
+  status          String   @default("pending") // pending, checkedIn, inProgress, completed, cancelled
+  companyId       String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  pet             Pet      @relation(fields: [petId], references: [id])
+  professional    User?    @relation(fields: [professionalId], references: [id])
+  company         Company  @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
+  @@index([petId])
+}
+
+// ==================== PET HISTORY ====================
+
+model PetHistory {
+  id          String   @id @default(cuid())
+  petId       String
+  eventType   String   // vaccine, consultation, return, grooming, observation, medication, attachment, occurrence
+  title       String
+  description String?
+  date        DateTime
+  attachment  String?
+  metadata    String?  // JSON string for extra data
+  companyId   String
+  createdAt   DateTime @default(now())
+
+  pet         Pet      @relation(fields: [petId], references: [id], onDelete: Cascade)
+  company     Company  @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
+  @@index([petId])
+  @@index([date])
+  @@index([eventType])
+}
+
+// ==================== FINANCIAL ====================
+
+model Payment {
+  id            String    @id @default(cuid())
+  description   String
+  petId         String?
+  tutorId       String?
+  serviceId     String?
+  grossAmount   Float
+  discount      Float     @default(0)
+  finalAmount   Float
+  paymentMethod String?   // cash, credit, debit, pix, transfer, other
+  dueDate       DateTime?
+  paymentDate   DateTime?
+  notes         String?
+  status        String    @default("pending") // pending, paid, overdue, cancelled
+  companyId     String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  pet           Pet?      @relation(fields: [petId], references: [id])
+  tutor         Tutor?    @relation(fields: [tutorId], references: [id])
+  service       Service?  @relation(fields: [serviceId], references: [id])
+  company       Company   @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
+  @@index([status])
+  @@index([dueDate])
+}
+
+// ==================== NOTIFICATIONS & AUDIT ====================
+
+model Notification {
+  id        String   @id @default(cuid())
+  type      String   // vaccineAlert, appointmentReminder, system
+  title     String
+  message   String
+  read      Boolean  @default(false)
+  targetId  String?  // reference to related entity
+  companyId String
+  createdAt DateTime @default(now())
+
+  company   Company  @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
+  @@index([read])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  action    String   // create, update, delete
+  entity    String   // tutor, pet, vaccine, appointment, etc.
+  entityId  String
+  details   String?  // JSON
+  userId    String?
+  companyId String
+  createdAt DateTime @default(now())
+
+  user      User?    @relation(fields: [userId], references: [id])
+  company   Company  @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
+  @@index([entity])
+}
